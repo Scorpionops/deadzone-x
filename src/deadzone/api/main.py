@@ -389,7 +389,12 @@ loadBenchmark();
 </body>
 </html>
 """
-
+@app.get("/deployment", response_class=HTMLResponse)
+def deployment_visual():
+    p = ROOT / "docs" / "deployment_visual.html"
+    if not p.exists():
+        return HTMLResponse("<h1>docs/deployment_visual.html not found</h1>", status_code=404)
+    return HTMLResponse(p.read_text(encoding="utf-8"))
 
 @app.get("/", response_class=HTMLResponse)
 def index():
