@@ -53,11 +53,11 @@
   </div>
 </header>
 
-<div class="stage">
-  <svg class="links" viewBox="0 0 1180 600" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-    <path id="pathIn" d="M 320 140 C 375 140, 390 260, 430 260" fill="none" stroke="#00d4ff" stroke-width="2.5" stroke-dasharray="6,5"/>
-    <path id="pathPrimary" d="M 750 235 C 825 170, 830 140, 860 140" fill="none" stroke="#00d4ff" stroke-width="2.5"/>
-    <path id="pathLoRa" d="M 750 290 C 825 450, 800 300, 860 300" fill="none" stroke="#00ff88" stroke-width="2.5" stroke-dasharray="8,6"/>
+<div class="stage" id="stage">
+  <svg class="links" id="linkSvg" viewBox="0 0 1180 600" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <path id="pathIn" d="" fill="none" stroke="#00d4ff" stroke-width="2.5" stroke-dasharray="6,5"/>
+    <path id="pathPrimary" d="" fill="none" stroke="#00d4ff" stroke-width="2.5"/>
+    <path id="pathLoRa" d="" fill="none" stroke="#00ff88" stroke-width="2.5" stroke-dasharray="8,6"/>
 
     <circle id="pktIn" r="6" fill="#00d4ff">
       <animateMotion dur="1.2s" repeatCount="indefinite"><mpath href="#pathIn" xlink:href="#pathIn"/></animateMotion>
@@ -128,6 +128,47 @@
   let secondaryUp = true;
   let busy = false;
 
+  function updateConnections() {
+    const stage = document.getElementById("stage");
+    if (!stage) return;
+    const f = document.getElementById("forwardPost").getBoundingClientRect();
+    const r = document.getElementById("radioBox").getBoundingClientRect();
+    const c = document.getElementById("commandPost").getBoundingClientRect();
+    const s = stage.getBoundingClientRect();
+
+    const fx = f.right - s.left;
+    const fy = f.top - s.top + f.height * 0.52;
+
+    const rxL = r.left - s.left;
+    const ryL = r.top - s.top + r.height * 0.55;
+
+    const rxR = r.right - s.left;
+    const ryP = r.top - s.top + r.height * 0.30;
+    const ryLora = r.top - s.top + r.height * 0.78;
+
+    const cxL = c.left - s.left;
+    const cyP = c.top - s.top + c.height * 0.45;
+    const cyLora = c.top - s.top + c.height * 0.82;
+
+    // 1. Forward Post -> Radio Box (dashed cyan)
+    document.getElementById("pathIn").setAttribute(
+      "d",
+      `M ${fx} ${fy} C ${fx + 45} ${fy}, ${rxL - 40} ${ryL}, ${rxL} ${ryL}`
+    );
+
+    // 2. Radio Box -> Command Post Primary (solid cyan, upper)
+    document.getElementById("pathPrimary").setAttribute(
+      "d",
+      `M ${rxR} ${ryP} C ${rxR + 55} ${ryP}, ${cxL - 50} ${cyP}, ${cxL} ${cyP}`
+    );
+
+    // 3. Radio Box -> Command Post LoRa Failover (dashed green, lower curve)
+    document.getElementById("pathLoRa").setAttribute(
+      "d",
+      `M ${rxR} ${ryLora} C ${rxR + 60} ${ryLora + 95}, ${cxL - 60} ${cyLora + 60}, ${cxL} ${cyLora}`
+    );
+  }
+
   function applyVisualState() {
     if (primaryUp) {
       pktPrimary.style.opacity = "1";
@@ -154,10 +195,14 @@
       stL.textContent = "NO LINK AVAILABLE — EVENTS STAY PENDING";
       stL.style.color = "var(--red)";
     }
+    updateConnections();
   }
 
   async function syncLinksToBackend() {
-    if (!LIVE) return;
+    if (!LIVE) {
+      applyVisualState();
+      return;
+    }
     try {
       const r = await fetch("/links", {
         method: "POST",
@@ -168,6 +213,7 @@
       const d = await r.json();
       primaryUp = !!d.primary_link;
       secondaryUp = !!d.secondary_link;
+      hudStatus.textContent = "Links updated via FastAPI backend";
     } catch (e) {
       hudStatus.textContent = "Link update error: " + e.message;
     }
@@ -177,11 +223,13 @@
   async function togglePrimary() {
     primaryUp = !primaryUp;
     await syncLinksToBackend();
+    if (!LIVE) hudStatus.textContent = "Primary Link: " + (primaryUp ? "AVAILABLE" : "UNAVAILABLE");
   }
 
   async function toggleSecondary() {
     secondaryUp = !secondaryUp;
     await syncLinksToBackend();
+    if (!LIVE) hudStatus.textContent = "Secondary Link: " + (secondaryUp ? "AVAILABLE" : "DOWN");
   }
 
   async function sendEvent() {
@@ -234,6 +282,7 @@
 
   async function init() {
     applyVisualState();
+    updateConnections();
     if (LIVE) {
       try {
         const r = await fetch("/status");
@@ -249,6 +298,8 @@
     applyVisualState();
   }
 
+  window.addEventListener("resize", updateConnections);
+  window.addEventListener("load", updateConnections);
   init();
 </script>
 </body>
