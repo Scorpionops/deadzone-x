@@ -3,32 +3,30 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DEADZONE-X Ω | Deployment Model (Simulation)</title>
+<title>DEADZONE-X Ω | Deployment Model v1.1</title>
 <style>
   :root{--bg:#02070c;--panel:#061622;--border:#0d3b50;--cyan:#00d4ff;--green:#00ff88;--red:#ff3355;--amber:#ffb000;--text:#d8f4ff;--dim:#7fa6b8;}
   *{box-sizing:border-box;margin:0;padding:0;}
-  body{background:radial-gradient(circle at 50% 20%,#081e2b,#02070c 75%);color:var(--text);font-family:Consolas,"Courier New",monospace;min-height:100vh;padding:16px;}
+  body{background:radial-gradient(circle at 50% 20%,#081e2b,#02070c 75%);color:var(--text);font-family:Consolas,monospace;min-height:100vh;padding:16px;}
   header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--cyan);padding-bottom:10px;margin-bottom:12px;}
-  h1{color:var(--cyan);font-size:20px;letter-spacing:2px;}
-  .sub{color:var(--dim);font-size:12px;margin-top:3px;}
-  .mode{font-size:11px;padding:4px 8px;border-radius:4px;border:1px solid var(--amber);color:var(--amber);}
+  h1{color:var(--cyan);font-size:20px;}
+  .sub{color:var(--dim);font-size:12px;}
+  .mode{font-size:11px;padding:4px 8px;border:1px solid var(--amber);color:var(--amber);border-radius:4px;}
   .mode.live{border-color:var(--green);color:var(--green);}
   .controls{display:flex;gap:8px;flex-wrap:wrap;}
   button{background:#072330;color:var(--cyan);border:1px solid var(--cyan);padding:8px 12px;border-radius:5px;font-family:inherit;font-weight:bold;cursor:pointer;font-size:12px;}
   button:disabled{opacity:.45;cursor:not-allowed;}
-  button:hover:not(:disabled){background:var(--cyan);color:#02070c;}
   button.warn{border-color:var(--red);color:var(--red);}
   button.warn:hover:not(:disabled){background:var(--red);color:#fff;}
   .stage{position:relative;width:100%;max-width:1180px;height:600px;margin:0 auto;background:#030d15;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
   svg.links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
   .box{position:absolute;width:290px;background:rgba(6,22,34,.93);border:1.5px solid var(--border);border-radius:8px;padding:12px;}
-  .box h3{font-size:12.5px;color:var(--cyan);border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:8px;letter-spacing:1px;}
+  .box h3{font-size:12.5px;color:var(--cyan);border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:8px;}
   .box p{font-size:11.5px;line-height:1.5;margin-bottom:3px;}
   .tag{display:inline-block;padding:2px 7px;border-radius:3px;font-size:10px;font-weight:bold;margin-top:6px;}
   .t-cyan{background:rgba(0,212,255,.15);color:var(--cyan);border:1px solid var(--cyan);}
   .t-green{background:rgba(0,255,136,.15);color:var(--green);border:1px solid var(--green);}
   .t-amber{background:rgba(255,176,0,.15);color:var(--amber);border:1px solid var(--amber);}
-  .t-red{background:rgba(255,51,85,.15);color:var(--red);border:1px solid var(--red);}
   #forwardPost{top:50px;left:30px;border-color:var(--cyan);}
   #radioBox{top:180px;left:430px;width:320px;border-color:var(--amber);}
   #commandPost{top:50px;right:30px;border-color:var(--green);}
@@ -44,25 +42,19 @@
 <body>
 <header>
   <div>
-    <h1>⚡ DEADZONE-X Ω — DEPLOYMENT MODEL</h1>
+    <h1>⚡ DEADZONE-X Ω — DEPLOYMENT MODEL v1.1</h1>
     <div class="sub">Proposed deployment architecture (software simulation) | ADB PS-59 + PS-111 | ARIX GROUPS</div>
   </div>
   <div class="controls">
     <span class="mode" id="modeBadge">MODE: LOCAL SIMULATION</span>
-    <button id="btnLoss" class="warn" onclick="toggleLoss()">🔌 Simulate Primary Link Loss</button>
+    <button id="btnPrimary" class="warn" onclick="togglePrimary()">🔌 Toggle Primary Link</button>
+    <button id="btnSecondary" onclick="toggleSecondary()">📡 Toggle Secondary Link</button>
     <button id="btnSend" onclick="sendEvent()">📤 Send Simulated Event</button>
   </div>
 </header>
 
 <div class="stage">
-  <svg class="links" viewBox="0 0 1180 600"
-       xmlns="http://www.w3.org/2000/svg"
-       xmlns:xlink="http://www.w3.org/1999/xlink">
-    <defs>
-      <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-        <path d="M0,0 L10,5 L0,10 Z" fill="#00ff88"/>
-      </marker>
-    </defs>
+  <svg class="links" viewBox="0 0 1180 600" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
     <path id="pathIn" d="M 320 140 C 375 140, 390 260, 430 260" fill="none" stroke="#00d4ff" stroke-width="2.5" stroke-dasharray="6,5"/>
     <path id="pathPrimary" d="M 750 235 C 825 170, 830 140, 860 140" fill="none" stroke="#00d4ff" stroke-width="2.5"/>
     <path id="pathLoRa" d="M 750 290 C 825 450, 800 300, 860 300" fill="none" stroke="#00ff88" stroke-width="2.5" stroke-dasharray="8,6"/>
@@ -81,8 +73,8 @@
   <div class="box" id="forwardPost">
     <h3>🛡️ 1. FORWARD POST — EDGE NODE</h3>
     <p><b>Target Hardware:</b> Rugged Mini-PC / Tactical Tablet</p>
-    <p><b>Target OS:</b> Approved / Hardened Linux (e.g., BOSS, Anurag Linux)</p>
-    <p><b>Prototype Software:</b> Event Manager, SQLite queue, TAP-DTN scheduler, camera detector module</p>
+    <p><b>Target OS:</b> Approved / Hardened Linux (BOSS / Anurag Linux)</p>
+    <p><b>Prototype Software:</b> Event Manager, SQLite queue, TAP-DTN scheduler, camera detector</p>
     <span class="tag t-cyan">LOCAL PROCESSING DURING CONNECTIVITY LOSS</span>
   </div>
 
@@ -91,9 +83,9 @@
   <div class="box" id="radioBox">
     <h3>📡 2. COMMUNICATION ABSTRACTION</h3>
     <p><b>Prototype:</b> software link simulator (Primary / Secondary)</p>
-    <p><b>Primary Path:</b> <span id="statusPrimary" style="color:var(--green);font-weight:bold;">PRIMARY LINK AVAILABLE</span></p>
+    <p><b>Primary Path:</b> <span id="statusPrimary" style="color:var(--green);font-weight:bold;">AVAILABLE</span></p>
     <p><b>Secondary Path:</b> <span id="statusLoRa" style="color:var(--amber);font-weight:bold;">STANDBY</span></p>
-    <p><b>Target Hardware (future):</b> SDR / LoRa modem — not yet integrated</p>
+    <p><b>Target Hardware (future):</b> SDR / LoRa modem — not integrated</p>
     <span class="tag t-amber">PS-111 AUTO CHANGEOVER — SIMULATED</span>
   </div>
 
@@ -101,7 +93,6 @@
     <h3>💻 3. COMMAND POST — RECEIVER</h3>
     <p><b>Target Hardware:</b> BMS Rugged Laptop</p>
     <p><b>Prototype Software:</b> FastAPI receiver + SQLite + single-page HUD</p>
-    <p><b>Functions:</b> Event ingestion, delivery status, integrity checks</p>
     <div class="mini-hud">
       <div style="color:var(--cyan);">📋 LIVE EVENT RECEIVER</div>
       <div style="color:var(--dim);" id="hudStatus">Waiting for simulated event...</div>
@@ -113,12 +104,12 @@
   <div class="legend">
     <span>🟦 Primary path (simulated)</span>
     <span>🟩 Secondary failover path (simulated)</span>
-    <span>⚠️ No radio/SDR hardware attached — software simulation only</span>
+    <span>⚠️ Software simulation only — no radio/SDR attached</span>
   </div>
 </div>
 
 <p class="disclaimer">
-  <b>Status note:</b> This visual represents the proposed deployment model and interactive simulation only. Hardware validation, radio integration, and field performance are not yet tested. For India deployment, LoRa frequency and power must comply with applicable WPC short-range device rules (865–868 MHz band conditions apply); an EU868 module is not automatically compliant.
+  <b>Status note:</b> Proposed deployment model and interactive simulation only. Hardware validation and field performance are not yet tested. LoRa frequency/power must comply with India WPC 865–868 MHz short-range rules; EU868 modules are not automatically compliant.
 </p>
 
 <script>
@@ -133,31 +124,64 @@
   const hudStatus = document.getElementById("hudStatus");
   const hudAlert = document.getElementById("hudAlert");
 
-  let primaryUp = true;   // consistent initial state: primary available
+  let primaryUp = true;
+  let secondaryUp = true;
   let busy = false;
 
   function applyVisualState() {
-    pktPrimary.style.opacity = primaryUp ? "1" : "0";
-    pktLoRa.style.opacity = primaryUp ? "0" : "1";
-    jamZone.classList.toggle("active", !primaryUp);
-    stP.textContent = primaryUp ? "PRIMARY LINK AVAILABLE" : "PRIMARY LINK UNAVAILABLE — SIMULATED";
-    stP.style.color = primaryUp ? "var(--green)" : "var(--red)";
-    stL.textContent = primaryUp ? "STANDBY" : "SECONDARY LINK SELECTED — SIMULATED";
-    stL.style.color = primaryUp ? "var(--amber)" : "var(--green)";
+    if (primaryUp) {
+      pktPrimary.style.opacity = "1";
+      pktLoRa.style.opacity = "0";
+      jamZone.classList.remove("active");
+      stP.textContent = "PRIMARY LINK AVAILABLE";
+      stP.style.color = "var(--green)";
+      stL.textContent = "STANDBY";
+      stL.style.color = "var(--amber)";
+    } else if (secondaryUp) {
+      pktPrimary.style.opacity = "0";
+      pktLoRa.style.opacity = "1";
+      jamZone.classList.add("active");
+      stP.textContent = "PRIMARY LINK UNAVAILABLE — SIMULATED";
+      stP.style.color = "var(--red)";
+      stL.textContent = "SECONDARY LINK SELECTED — SIMULATED";
+      stL.style.color = "var(--green)";
+    } else {
+      pktPrimary.style.opacity = "0";
+      pktLoRa.style.opacity = "0";
+      jamZone.classList.add("active");
+      stP.textContent = "PRIMARY LINK UNAVAILABLE";
+      stP.style.color = "var(--red)";
+      stL.textContent = "NO LINK AVAILABLE — EVENTS STAY PENDING";
+      stL.style.color = "var(--red)";
+    }
   }
 
-  async function toggleLoss() {
-    primaryUp = !primaryUp;
-    applyVisualState();
-    if (LIVE) {
-      try {
-        await fetch("/links", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({primary_up: primaryUp, secondary_up: true})
-        });
-      } catch (e) {}
+  async function syncLinksToBackend() {
+    if (!LIVE) return;
+    try {
+      const r = await fetch("/links", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({primary_up: primaryUp, secondary_up: secondaryUp})
+      });
+      if (!r.ok) throw new Error("Link update failed");
+      const d = await r.json();
+      primaryUp = !!d.primary_link;
+      secondaryUp = !!d.secondary_link;
+    } catch (e) {
+      hudStatus.textContent = "Link update error: " + e.message;
     }
+    applyVisualState();
+  }
+
+  async function togglePrimary() {
+    primaryUp = !primaryUp;
+    await syncLinksToBackend();
+  }
+
+  async function toggleSecondary() {
+    secondaryUp = !secondaryUp;
+    await syncLinksToBackend();
   }
 
   async function sendEvent() {
@@ -168,27 +192,35 @@
     hudStatus.textContent = "Processing simulated event...";
 
     try {
-      let deliveredVia = primaryUp ? "PRIMARY_LINK" : "SECONDARY_LINK";
+      let deliveredVia = primaryUp ? "PRIMARY_VHF" : (secondaryUp ? "SECONDARY_LORA" : "NO_LINK");
+      let shownId = null;
 
       if (LIVE) {
-        await fetch("/simulate?count=1", {method: "POST"});
-        const r = await fetch("/deliver", {method: "POST"});
-        const d = await r.json();
-        const detail = (d.details && d.details[0]) || null;
-        if (detail && detail.link) deliveredVia = detail.link;
-        if (detail && detail.event_id) {
-          window.__lastId = detail.event_id;
+        const simRes = await fetch("/simulate?count=1", {method: "POST"});
+        if (!simRes.ok) throw new Error("Simulate failed");
+        const simData = await simRes.json();
+        const newId = (simData.event_ids && simData.event_ids[0]) || null;
+        shownId = newId;
+
+        const delRes = await fetch("/deliver", {method: "POST"});
+        if (!delRes.ok) throw new Error("Deliver failed");
+        const d = await delRes.json();
+        const details = d.details || [];
+        const match = details.find(x => x.event_id === newId) || details[0];
+        if (match) {
+          deliveredVia = match.link || match.status;
+          if (match.event_id) shownId = match.event_id;
         }
       }
 
-      await new Promise(res => setTimeout(res, 900));
+      await new Promise(r => setTimeout(r, 700));
 
       hudAlert.style.display = "block";
       hudAlert.textContent =
-        "SIMULATED DELIVERY — " +
+        "SIMULATED RESULT — " +
         (LIVE ? "persisted in SQLite" : "visual only") +
         " | Route: " + deliveredVia +
-        (window.__lastId ? " | " + window.__lastId : "");
+        (shownId ? " | " + shownId : "");
       hudStatus.textContent = LIVE
         ? "Event processed via FastAPI backend"
         : "Visual simulation only (backend not connected)";
@@ -210,10 +242,11 @@
           modeBadge.textContent = "MODE: LIVE FASTAPI BACKEND";
           modeBadge.classList.add("live");
           primaryUp = !!d.primary_link;
-          applyVisualState();
+          secondaryUp = !!d.secondary_link;
         }
       } catch (e) {}
     }
+    applyVisualState();
   }
 
   init();

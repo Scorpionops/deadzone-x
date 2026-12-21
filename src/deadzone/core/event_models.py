@@ -16,7 +16,7 @@ class Event:
     sector: str = SECTOR
     event_id: str = field(default_factory=lambda: f"EVT-{uuid.uuid4().hex[:8].upper()}")
     priority: int = 0
-    status: str = "PENDING"  # PENDING, DELIVERED, FAILED
+    status: str = "PENDING"
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     delivered_at: Optional[str] = None
     checksum: str = ""
@@ -28,8 +28,17 @@ class Event:
             self.checksum = self.compute_checksum()
 
     def compute_checksum(self) -> str:
-        raw = f"{self.event_id}|{self.node_id}|{self.sector}|{self.event_type}|{self.payload}"
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+        canonical = json.dumps({
+            "event_id": self.event_id,
+            "node_id": self.node_id,
+            "sector": self.sector,
+            "event_type": self.event_type,
+            "confidence": self.confidence,
+            "priority": self.priority,
+            "payload": self.payload,
+            "created_at": self.created_at,
+        }, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def to_dict(self) -> dict:
         return {
