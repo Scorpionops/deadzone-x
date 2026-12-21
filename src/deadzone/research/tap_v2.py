@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Set
@@ -53,54 +54,62 @@ class ReceiverInbox:
         self.db_path = str(db_path)
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self.db_path, isolation_level=None)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(
+            self.db_path,
+            isolation_level=None,
+            check_same_thread=False,
+        )
         self._init_db()
 
     def _init_db(self) -> None:
-        self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS receiver_inbox (
-                event_id TEXT PRIMARY KEY,
-                checksum TEXT NOT NULL,
-                processed INTEGER NOT NULL DEFAULT 1
-            )
-        """)
-        self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS receiver_outbox (
-                outbox_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                event_id TEXT NOT NULL,
-                checksum TEXT NOT NULL
-            )
-        """)
-        self._conn.commit()
+        with self._lock:
+            self._conn.execute("""
+                CREATE TABLE IF NOT EXISTS receiver_inbox (
+                    event_id TEXT PRIMARY KEY,
+                    checksum TEXT NOT NULL,
+                    processed INTEGER NOT NULL DEFAULT 1
+                )
+            """)
+            self._conn.execute("""
+                CREATE TABLE IF NOT EXISTS receiver_outbox (
+                    outbox_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT NOT NULL,
+                    checksum TEXT NOT NULL
+                )
+            """)
+            self._conn.commit()
 
     def handle_event(self, event_id: str, checksum: str) -> str:
-        try:
-            self._conn.execute("BEGIN IMMEDIATE")
-            row = self._conn.execute(
-                "SELECT checksum FROM receiver_inbox WHERE event_id = ?",
-                (event_id,)
-            ).fetchone()
+        with self._lock:
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                row = self._conn.execute(
+                    "SELECT checksum FROM receiver_inbox WHERE event_id = ?",
+                    (event_id,)
+                ).fetchone()
 
-            if row is not None:
+                if row is not None:
+                    self._conn.execute("COMMIT")
+                    return "ACK_EXISTING" if row[0] == checksum else "INTEGRITY_CONFLICT"
+
+                self._conn.execute(
+                    "INSERT INTO receiver_inbox(event_id, checksum, processed) VALUES (?, ?, 1)",
+                    (event_id, checksum)
+                )
+                self._conn.execute(
+                    "INSERT INTO receiver_outbox(event_id, checksum) VALUES (?, ?)",
+                    (event_id, checksum)
+                )
                 self._conn.execute("COMMIT")
-                return "ACK_EXISTING" if row[0] == checksum else "INTEGRITY_CONFLICT"
-
-            self._conn.execute(
-                "INSERT INTO receiver_inbox(event_id, checksum, processed) VALUES (?, ?, 1)",
-                (event_id, checksum)
-            )
-            self._conn.execute(
-                "INSERT INTO receiver_outbox(event_id, checksum) VALUES (?, ?)",
-                (event_id, checksum)
-            )
-            self._conn.execute("COMMIT")
-            return "ACK_NEW"
-        except Exception:
-            self._conn.execute("ROLLBACK")
-            raise
+                return "ACK_NEW"
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
 
     def inbox_count(self) -> int:
-        return int(self._conn.execute("SELECT COUNT(*) FROM receiver_inbox").fetchone()[0])
+        with self._lock:
+            return int(self._conn.execute("SELECT COUNT(*) FROM receiver_inbox").fetchone()[0])
 
 
 class TAPDTNSchedulerV2:
