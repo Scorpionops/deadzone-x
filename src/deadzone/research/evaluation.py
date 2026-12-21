@@ -121,15 +121,15 @@ def run_multi_trial(
         "FIFO_Baseline": lambda: FIFOBaseline(time_budget_s=time_budget_s, bw_kb_s=bw_kb_s),
         "TAP_PriorityOnly": lambda: TAPDTNScheduler(
             time_budget_s=time_budget_s, bw_kb_s=bw_kb_s,
-            enable_tps=True, enable_noise_suppression=False, enable_chunk_resume=False,
+            enable_tps=True, enable_noise_suppression=False, enable_modelled_tx_factor=False,
         ),
         "TAP_PriorityNoise": lambda: TAPDTNScheduler(
             time_budget_s=time_budget_s, bw_kb_s=bw_kb_s,
-            enable_tps=True, enable_noise_suppression=True, enable_chunk_resume=False,
+            enable_tps=True, enable_noise_suppression=True, enable_modelled_tx_factor=False,
         ),
         "TAP_Full": lambda: TAPDTNScheduler(
             time_budget_s=time_budget_s, bw_kb_s=bw_kb_s,
-            enable_tps=True, enable_noise_suppression=True, enable_chunk_resume=True,
+            enable_tps=True, enable_noise_suppression=True, enable_modelled_tx_factor=True,
         ),
     }
 
@@ -175,7 +175,7 @@ def run_multi_trial(
 
     return {
         "meta": {
-            "version": "v1.4.1",
+            "version": "v1.4.2",
             "git_commit": get_git_commit(),
             "trials": trials,
             "n_events": n,
@@ -191,10 +191,15 @@ def run_multi_trial(
             "simulation_assumptions": {
                 "FIFO_retry_s": 1.2,
                 "FIFO_jam_retx_factor": "0.3 * jamming_cycles",
-                "TAP_chunk_resume_tx_fraction": 0.65,
-                "TAP_chunk_resume_failover_s": 0.32,
-                "note": "Chunk-resume parameters are modelled simulation assumptions, not measured hardware results."
-            }
+                "TAP_modelled_tx_factor": 0.65,
+                "TAP_modelled_retransmission_kb": 0.0,
+                "TAP_modelled_failover_s": 0.32,
+                "note": (
+                    "Modelled simulation assumptions only: 0.65x payload transmission factor "
+                    "with zero retransmission and 0.32s modelled failover. "
+                    "Not physical radio or implemented chunk-resume protocol measurements."
+                ),
+            },
         },
         "summary": summary,
         "paired_tapfull_vs_fifo_delivered": paired_stats(fifo_del, tap_del),
@@ -224,7 +229,7 @@ def run_sensitivity(trials: int = 10, n: int = 200) -> Dict:
 
 
 def print_summary(data: Dict):
-    print("=== DEADZONE-X Ω — RESEARCH VALIDATION v1.4.1 ===")
+    print("=== DEADZONE-X Ω — RESEARCH VALIDATION v1.4.2 ===")
     m = data["meta"]
     print(f"Commit: {m['git_commit']} | Trials: {m['trials']} | Events: {m['n_events']} | "
           f"BW Budget: {m['budget_bw_kb']} KB | Accounting OK: {m['all_accounting_ok']}")
@@ -267,6 +272,6 @@ if __name__ == "__main__":
 
     out_dir = Path(__file__).resolve().parents[3] / "experiments" / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_file = out_dir / "research_validation_v141.json"
+    out_file = out_dir / "research_validation_v142.json"
     out_file.write_text(json.dumps({"main": main_data, "sensitivity": sens}, indent=2), encoding="utf-8")
     print(f"\nSaved full JSON: {out_file}")

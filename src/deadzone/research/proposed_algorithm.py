@@ -7,10 +7,11 @@ class TAPDTNScheduler:
     Threat-Aware Prioritized Delay-Tolerant Networking (TAP-DTN).
 
     MODELLED SIMULATION ASSUMPTIONS (not hardware-measured):
-      - Chunk-resume/compression transmits 0.65x of original payload bytes and
-        assumes 0.32 s failover latency during EW jamming.
-      - Without chunk-resume during jamming, blind retry uses 1.0 + 0.3*jamming
-        overhead and 1.2 s failover.
+      - Modelled 0.65x payload transmission factor with zero retransmission
+        and 0.32 s failover during EW jamming.
+      - Without the 0.65x factor during jamming, blind retry uses
+        1.0 + 0.3*jamming_cycles overhead and 1.2 s failover.
+      - This is a simulation assumption, not an implemented hardware chunk-resume protocol.
 
     Bandwidth accounting invariant:
       budget_consumed_kb == actual_tx_kb + retransmit_kb == bandwidth_used_kb
@@ -22,14 +23,14 @@ class TAPDTNScheduler:
         bw_kb_s: float = 15.0,
         enable_tps: bool = True,
         enable_noise_suppression: bool = True,
-        enable_chunk_resume: bool = True,
+        enable_modelled_tx_factor: bool = True,
         noise_priority_threshold: int = 2,
     ):
         self.time_budget_s = time_budget_s
         self.bw_kb_s = bw_kb_s
         self.enable_tps = enable_tps
         self.enable_noise_suppression = enable_noise_suppression
-        self.enable_chunk_resume = enable_chunk_resume
+        self.enable_modelled_tx_factor = enable_modelled_tx_factor
         self.noise_priority_threshold = noise_priority_threshold
 
     @staticmethod
@@ -65,8 +66,8 @@ class TAPDTNScheduler:
                 dropped_noise.append(ev)
                 continue
 
-            if self.enable_chunk_resume and jamming_cycles > 0:
-                # Modelled chunk-resume/compression assumption: 65% of original bytes transmitted
+            if self.enable_modelled_tx_factor and jamming_cycles > 0:
+                # Modelled simulation assumption: 0.65x payload transmission, zero retransmission
                 tx_fraction = 0.65
                 retx_factor = 0.0
                 failover_s = 0.32
