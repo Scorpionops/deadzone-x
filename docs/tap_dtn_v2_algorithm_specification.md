@@ -1,6 +1,6 @@
-# DEADZONE-X Ω — TAP-DTN v2 Algorithm Specification (Phase 2, v1.3)
+# DEADZONE-X Ω — TAP-DTN v2 Algorithm Specification (Phase 2, v1.4)
 
-**Document Version:** 1.3 (Final Documentation Gate Clarifications)  
+**Document Version:** 1.4 (Final Documentation Gate Clarifications)  
 **Frozen Baseline Reference:** v1.4.1 (Code commit `657f196`, Results commit `b010f80`) — DO NOT MODIFY OR REGENERATE BASELINE JSON  
 **Status:** Design Specification — Pending Final Review Before Phase 3 Implementation  
 **Design Rule:** v2 is implemented separately; v1.4.1 results and comparison configuration remain frozen.
@@ -123,7 +123,7 @@ Only after commit may the receiver send `ACK_NEW` or `ACK_EXISTING`.
 ## D5: Pseudocode (Skip-and-Continue Heuristic)
 
 ```text
-Algorithm: TAP-DTN v2 Scheduling & Reliable Delivery (v1.3)
+Algorithm: TAP-DTN v2 Scheduling & Reliable Delivery (v1.4)
 Input:
   E: queued events (id, P, age, size, r_i, k_i, checksum)
   T_max, B_max, link L in {PRIMARY, SECONDARY, NO_LINK}
@@ -186,3 +186,33 @@ Stage 6 — Final Mutually Exclusive Accounting:
                 DEFERRED_NO_LINK, DUPLICATE_BLOCKED, REJECTED_INTEGRITY,
                 EXPIRED, RETRY_PENDING}
   Require: sum(counts) == N and no event in two categories.
+
+## D6: Complexity Analysis (Explicit)
+
+Let \(N = |E|\) be the number of queued events, and let \(B\) be the total payload bytes hashed during integrity verification:
+\[
+B = \sum_{i=1}^{N} |	ext{payload}_i| 	ext{ bytes}
+\]
+assuming SHA-256 hashing is linear in payload size.
+
+### Time Complexity
+1. **Integrity verification (SHA-256):** \(O(B)\).
+2. **Deadline classification and scoring:** \(O(N)\).
+3. **Sorting valid events by heuristic score:** \(O(N \log N)\).
+4. **Duplicate/seen-event checks in memory:** Python `set`/`dict` lookups are expected \(O(1)\), contributing \(O(N)\).
+5. **Feasibility scan and DB state updates:** Each event may perform a bounded number of state checks/updates. If SQLite primary-key B-tree indexing is used per query, each lookup/update is \(O(\log N)\), giving \(O(N \log N)\) for the scan. If claims are batched or backed by an in-memory hash index, the scan is expected \(O(N)\).
+6. **Accounting finalization:** \(O(N)\).
+
+**Total time complexity:**
+\[
+T(N, B) = O(N \log N + B)
+\]
+
+### Space Complexity
+- In-memory event lists, scoring buffers, outcome categories, and duplicate hash sets require \(O(N)\) auxiliary space.
+- Payload byte buffers and SQLite on-disk tables are excluded from auxiliary space.
+
+**Total auxiliary space:** \(O(N)\), excluding payload storage.
+
+---
+
