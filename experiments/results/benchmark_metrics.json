@@ -1,0 +1,24 @@
+{
+    "fifo": {
+        "algorithm": "FIFO_Baseline",
+        "total_events": 40,
+        "delivered": 8,
+        "lost": 32,
+        "delivery_success_rate": 20.0,
+        "high_threat_loss_rate": 75.0,
+        "avg_recovery_time_ms": 1200.0,
+        "duplicate_blocked": 0,
+        "bandwidth_used_kb": 321.0
+    },
+    "tap_dtn": {
+        "algorithm": "TAP-DTN_Proposed",
+        "total_events": 40,
+        "delivered": 21,
+        "dropped_noise": 6,
+        "delivery_success_rate": 67.5,
+        "high_threat_loss_rate": 33.3,
+        "avg_recovery_time_ms": 320.0,
+        "duplicate_blocked": 4,
+        "bandwidth_used_kb": 198.3
+    }
+}

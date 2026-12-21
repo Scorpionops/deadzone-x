@@ -1,0 +1,16 @@
+fastapi
+uvicorn[standard]
+pydantic
+sqlalchemy
+aiosqlite
+python-dotenv
+numpy
+pandas
+scipy
+scikit-learn
+streamlit
+plotly
+opencv-python
+pytest
+httpx
+ruff
