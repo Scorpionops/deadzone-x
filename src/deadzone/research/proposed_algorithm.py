@@ -6,13 +6,13 @@ class TAPDTNScheduler:
     """
     Threat-Aware Prioritized Delay-Tolerant Networking (TAP-DTN).
 
-    Configurable flags allow ablation study:
-      - enable_tps: sort by Threat Priority Score
-      - enable_noise_suppression: drop priority <= 2 during EW jamming
-      - enable_chunk_resume: 35% bandwidth saving + 320ms failover
+    NOTE: Chunk-resume parameters (0.65 bandwidth factor, 0.32s failover)
+    are MODELLED SIMULATION ASSUMPTIONS, not measured hardware results.
 
-    Full accounting:
-      delivered + dropped_noise + deferred_budget + duplicate_blocked == total_events
+    Flags for ablation:
+      - enable_tps: sort by Threat Priority Score
+      - enable_noise_suppression: drop priority <= threshold during jamming
+      - enable_chunk_resume: apply modelled 0.65x overhead & 0.32s failover
     """
 
     def __init__(
@@ -45,7 +45,8 @@ class TAPDTNScheduler:
         deferred_budget = []
         seen_ids = set()
         duplicate_blocked = 0
-        total_size = 0.0
+        total_tx_kb = 0.0
+        total_retx_kb = 0.0
         recovery_sum = 0.0
 
         scored = sorted(events, key=self.compute_tps, reverse=True) if self.enable_tps else list(events)
@@ -60,49 +61,57 @@ class TAPDTNScheduler:
                 dropped_noise.append(ev)
                 continue
 
-            if self.enable_chunk_resume:
-                effective_bw = ev.size_kb * (0.65 if jamming_cycles > 0 else 1.0)
-                failover_s = 0.32 if jamming_cycles > 0 else 0.05
+            if self.enable_chunk_resume and jamming_cycles > 0:
+                # Modelled chunk-resume assumption (not hardware-measured)
+                overhead = 0.65
+                failover_s = 0.32
+            elif jamming_cycles > 0:
+                overhead = 1.0 + 0.3 * jamming_cycles
+                failover_s = 1.2
             else:
-                effective_bw = ev.size_kb
-                failover_s = 1.2 if jamming_cycles > 0 else 0.2
+                overhead = 1.0
+                failover_s = 0.05
 
-            cost_time = (effective_bw / self.bw_kb_s) + failover_s
+            cost_bw = ev.size_kb * overhead
+            cost_time = (cost_bw / self.bw_kb_s) + failover_s
 
-            if time_left >= cost_time and bw_left >= effective_bw:
+            if time_left >= cost_time and bw_left >= cost_bw:
                 delivered.append(ev)
                 time_left -= cost_time
-                bw_left -= effective_bw
-                total_size += effective_bw
+                bw_left -= cost_bw
+                total_tx_kb += ev.size_kb
+                if overhead > 1.0:
+                    total_retx_kb += (overhead - 1.0) * ev.size_kb
                 recovery_sum += failover_s * 1000.0
             else:
                 deferred_budget.append(ev)
 
         total_events = len(events)
         accounted = len(delivered) + len(dropped_noise) + len(deferred_budget) + duplicate_blocked
+        eligible_events = total_events - len(dropped_noise) - duplicate_blocked
 
         high_total = [e for e in events if e.priority >= 7]
         high_delivered = [e for e in delivered if e.priority >= 7]
         high_lost = len(high_total) - len(high_delivered)
 
-        eligible_events = total_events - len(dropped_noise) - duplicate_blocked
-
         return {
             "algorithm": "TAP-DTN_Proposed",
             "total_events": total_events,
+            "eligible_events": eligible_events,
             "delivered": len(delivered),
             "dropped_noise": len(dropped_noise),
             "deferred_budget": len(deferred_budget),
-            "failed": 0,
             "duplicate_blocked": duplicate_blocked,
             "accounted_events": accounted,
             "accounting_ok": accounted == total_events,
-            "eligible_events": eligible_events,
-            "delivery_success_rate": round(len(delivered) / max(1, eligible_events) * 100.0, 2),
+            "overall_delivery_pct": round(len(delivered) / max(1, total_events) * 100.0, 2),
+            "eligible_delivery_pct": round(len(delivered) / max(1, eligible_events) * 100.0, 2),
             "high_threat_total": len(high_total),
             "high_threat_delivered": len(high_delivered),
             "high_threat_lost": high_lost,
-            "high_threat_loss_rate": round(high_lost / max(1, len(high_total)) * 100.0, 2),
+            "high_threat_loss_pct": round(high_lost / max(1, len(high_total)) * 100.0, 2),
             "avg_recovery_time_ms": round(recovery_sum / max(1, len(delivered)), 2),
-            "bandwidth_used_kb": round(total_size, 2),
+            "payload_tx_kb": round(total_tx_kb, 2),
+            "retransmit_kb": round(total_retx_kb, 2),
+            "bandwidth_used_kb": round(total_tx_kb + total_retx_kb, 2),
         }

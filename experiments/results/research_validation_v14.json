@@ -1,0 +1,508 @@
+{
+  "main": {
+    "meta": {
+      "version": "v1.4",
+      "trials": 30,
+      "n_events": 200,
+      "distribution": "balanced",
+      "budget_bw_kb": 300.0,
+      "seeds": "1000..1029",
+      "all_accounting_ok": true,
+      "simulation_assumptions": {
+        "FIFO_retry_s": 1.2,
+        "FIFO_jam_overhead": "1.0 + 0.3*jamming_cycles",
+        "TAP_chunk_resume_overhead": 0.65,
+        "TAP_chunk_resume_failover_s": 0.32,
+        "note": "Chunk-resume parameters are modelled simulation assumptions, not measured hardware results."
+      }
+    },
+    "summary": {
+      "FIFO_Baseline": {
+        "trials": 30,
+        "events_per_trial": 200,
+        "distribution": "balanced",
+        "budget_time_s": 20.0,
+        "budget_bw_kb": 300.0,
+        "jamming_cycles": 4,
+        "delivered": {
+          "mean": 5.333,
+          "std": 0.547,
+          "median": 5.0,
+          "p95": 6.0,
+          "min": 4.0,
+          "max": 6.0
+        },
+        "dropped_noise": {
+          "mean": 0.0,
+          "std": 0.0,
+          "median": 0.0,
+          "p95": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "deferred_budget": {
+          "mean": 194.667,
+          "std": 0.547,
+          "median": 195.0,
+          "p95": 195.0,
+          "min": 194.0,
+          "max": 196.0
+        },
+        "overall_delivery_pct": {
+          "mean": 2.667,
+          "std": 0.273,
+          "median": 2.5,
+          "p95": 3.0,
+          "min": 2.0,
+          "max": 3.0
+        },
+        "eligible_delivery_pct": {
+          "mean": 2.667,
+          "std": 0.273,
+          "median": 2.5,
+          "p95": 3.0,
+          "min": 2.0,
+          "max": 3.0
+        },
+        "high_threat_loss_pct": {
+          "mean": 97.367,
+          "std": 1.129,
+          "median": 97.0,
+          "p95": 99.0,
+          "min": 96.0,
+          "max": 100.0
+        },
+        "avg_recovery_time_ms": {
+          "mean": 1200.0,
+          "std": 0.0,
+          "median": 1200.0,
+          "p95": 1200.0,
+          "min": 1200.0,
+          "max": 1200.0
+        },
+        "bandwidth_used_kb": {
+          "mean": 188.286,
+          "std": 11.182,
+          "median": 186.97,
+          "p95": 206.725,
+          "min": 159.87,
+          "max": 208.21
+        },
+        "sample_accounting_ok": true
+      },
+      "TAP_PriorityOnly": {
+        "trials": 30,
+        "events_per_trial": 200,
+        "distribution": "balanced",
+        "budget_time_s": 20.0,
+        "budget_bw_kb": 300.0,
+        "jamming_cycles": 4,
+        "delivered": {
+          "mean": 7.067,
+          "std": 0.254,
+          "median": 7.0,
+          "p95": 7.55,
+          "min": 7.0,
+          "max": 8.0
+        },
+        "dropped_noise": {
+          "mean": 0.0,
+          "std": 0.0,
+          "median": 0.0,
+          "p95": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "deferred_budget": {
+          "mean": 192.933,
+          "std": 0.254,
+          "median": 193.0,
+          "p95": 193.0,
+          "min": 192.0,
+          "max": 193.0
+        },
+        "overall_delivery_pct": {
+          "mean": 3.533,
+          "std": 0.127,
+          "median": 3.5,
+          "p95": 3.775,
+          "min": 3.5,
+          "max": 4.0
+        },
+        "eligible_delivery_pct": {
+          "mean": 3.533,
+          "std": 0.127,
+          "median": 3.5,
+          "p95": 3.775,
+          "min": 3.5,
+          "max": 4.0
+        },
+        "high_threat_loss_pct": {
+          "mean": 92.933,
+          "std": 0.254,
+          "median": 93.0,
+          "p95": 93.0,
+          "min": 92.0,
+          "max": 93.0
+        },
+        "avg_recovery_time_ms": {
+          "mean": 1200.0,
+          "std": 0.0,
+          "median": 1200.0,
+          "p95": 1200.0,
+          "min": 1200.0,
+          "max": 1200.0
+        },
+        "bandwidth_used_kb": {
+          "mean": 150.322,
+          "std": 5.711,
+          "median": 149.26,
+          "p95": 159.06,
+          "min": 139.3,
+          "max": 161.13
+        },
+        "sample_accounting_ok": true
+      },
+      "TAP_PriorityNoise": {
+        "trials": 30,
+        "events_per_trial": 200,
+        "distribution": "balanced",
+        "budget_time_s": 20.0,
+        "budget_bw_kb": 300.0,
+        "jamming_cycles": 4,
+        "delivered": {
+          "mean": 7.067,
+          "std": 0.254,
+          "median": 7.0,
+          "p95": 7.55,
+          "min": 7.0,
+          "max": 8.0
+        },
+        "dropped_noise": {
+          "mean": 50.0,
+          "std": 0.0,
+          "median": 50.0,
+          "p95": 50.0,
+          "min": 50.0,
+          "max": 50.0
+        },
+        "deferred_budget": {
+          "mean": 142.933,
+          "std": 0.254,
+          "median": 143.0,
+          "p95": 143.0,
+          "min": 142.0,
+          "max": 143.0
+        },
+        "overall_delivery_pct": {
+          "mean": 3.533,
+          "std": 0.127,
+          "median": 3.5,
+          "p95": 3.775,
+          "min": 3.5,
+          "max": 4.0
+        },
+        "eligible_delivery_pct": {
+          "mean": 4.714,
+          "std": 0.167,
+          "median": 4.67,
+          "p95": 5.033,
+          "min": 4.67,
+          "max": 5.33
+        },
+        "high_threat_loss_pct": {
+          "mean": 92.933,
+          "std": 0.254,
+          "median": 93.0,
+          "p95": 93.0,
+          "min": 92.0,
+          "max": 93.0
+        },
+        "avg_recovery_time_ms": {
+          "mean": 1200.0,
+          "std": 0.0,
+          "median": 1200.0,
+          "p95": 1200.0,
+          "min": 1200.0,
+          "max": 1200.0
+        },
+        "bandwidth_used_kb": {
+          "mean": 150.322,
+          "std": 5.711,
+          "median": 149.26,
+          "p95": 159.06,
+          "min": 139.3,
+          "max": 161.13
+        },
+        "sample_accounting_ok": true
+      },
+      "TAP_Full": {
+        "trials": 30,
+        "events_per_trial": 200,
+        "distribution": "balanced",
+        "budget_time_s": 20.0,
+        "budget_bw_kb": 300.0,
+        "jamming_cycles": 4,
+        "delivered": {
+          "mean": 24.8,
+          "std": 0.761,
+          "median": 25.0,
+          "p95": 26.0,
+          "min": 24.0,
+          "max": 26.0
+        },
+        "dropped_noise": {
+          "mean": 50.0,
+          "std": 0.0,
+          "median": 50.0,
+          "p95": 50.0,
+          "min": 50.0,
+          "max": 50.0
+        },
+        "deferred_budget": {
+          "mean": 125.2,
+          "std": 0.761,
+          "median": 125.0,
+          "p95": 126.0,
+          "min": 124.0,
+          "max": 126.0
+        },
+        "overall_delivery_pct": {
+          "mean": 12.4,
+          "std": 0.381,
+          "median": 12.5,
+          "p95": 13.0,
+          "min": 12.0,
+          "max": 13.0
+        },
+        "eligible_delivery_pct": {
+          "mean": 16.534,
+          "std": 0.507,
+          "median": 16.67,
+          "p95": 17.33,
+          "min": 16.0,
+          "max": 17.33
+        },
+        "high_threat_loss_pct": {
+          "mean": 75.3,
+          "std": 0.837,
+          "median": 75.0,
+          "p95": 76.0,
+          "min": 74.0,
+          "max": 77.0
+        },
+        "avg_recovery_time_ms": {
+          "mean": 320.0,
+          "std": 0.0,
+          "median": 320.0,
+          "p95": 320.0,
+          "min": 320.0,
+          "max": 320.0
+        },
+        "bandwidth_used_kb": {
+          "mean": 271.987,
+          "std": 5.655,
+          "median": 273.135,
+          "p95": 281.297,
+          "min": 262.25,
+          "max": 284.23
+        },
+        "sample_accounting_ok": true
+      }
+    },
+    "paired_tapfull_vs_fifo_delivered": {
+      "n_pairs": 30,
+      "mean_diff": 19.467,
+      "std_diff": 0.937,
+      "ci95_low": 19.117,
+      "ci95_high": 19.817,
+      "paired_t_stat": 113.7798,
+      "paired_t_p": 0.0,
+      "wilcoxon_stat": 0.0,
+      "wilcoxon_p": 1e-06,
+      "cohen_d": 20.773
+    },
+    "paired_tapfull_vs_fifo_ht_loss": {
+      "n_pairs": 30,
+      "mean_diff": -22.067,
+      "std_diff": 1.53,
+      "ci95_low": -22.638,
+      "ci95_high": -21.495,
+      "paired_t_stat": -79.0075,
+      "paired_t_p": 0.0,
+      "wilcoxon_stat": 0.0,
+      "wilcoxon_p": 2e-06,
+      "cohen_d": -14.425
+    }
+  },
+  "sensitivity": {
+    "balanced": {
+      "bw_100kb": {
+        "fifo_delivered_mean": 2.5,
+        "tap_full_delivered_mean": 11.9,
+        "fifo_ht_loss_mean": 98.5,
+        "tap_full_ht_loss_mean": 88.1,
+        "paired_delivered": {
+          "n_pairs": 10,
+          "mean_diff": 9.4,
+          "std_diff": 0.516,
+          "ci95_low": 9.031,
+          "ci95_high": 9.769,
+          "paired_t_stat": 57.563,
+          "paired_t_p": 0.0,
+          "wilcoxon_stat": 0.0,
+          "wilcoxon_p": 0.001953,
+          "cohen_d": 18.203
+        }
+      },
+      "bw_200kb": {
+        "fifo_delivered_mean": 3.9,
+        "tap_full_delivered_mean": 19.3,
+        "fifo_ht_loss_mean": 98.1,
+        "tap_full_ht_loss_mean": 80.7,
+        "paired_delivered": {
+          "n_pairs": 10,
+          "mean_diff": 15.4,
+          "std_diff": 0.699,
+          "ci95_low": 14.9,
+          "ci95_high": 15.9,
+          "paired_t_stat": 69.6491,
+          "paired_t_p": 0.0,
+          "wilcoxon_stat": 0.0,
+          "wilcoxon_p": 0.001953,
+          "cohen_d": 22.025
+        }
+      },
+      "bw_300kb": {
+        "fifo_delivered_mean": 5.5,
+        "tap_full_delivered_mean": 24.8,
+        "fifo_ht_loss_mean": 97.2,
+        "tap_full_ht_loss_mean": 75.2,
+        "paired_delivered": {
+          "n_pairs": 10,
+          "mean_diff": 19.3,
+          "std_diff": 0.483,
+          "ci95_low": 18.954,
+          "ci95_high": 19.646,
+          "paired_t_stat": 126.3482,
+          "paired_t_p": 0.0,
+          "wilcoxon_stat": 0.0,
+          "wilcoxon_p": 0.001953,
+          "cohen_d": 39.955
+        }
+      }
+    },
+    "threat_heavy": {
+      "bw_100kb": {
+        "fifo_delivered_mean": 2.5,
+        "tap_full_delivered_mean": 12.2,
+        "fifo_ht_loss_mean": 98.812,
+        "tap_full_ht_loss_mean": 92.438,
+        "paired_delivered": {
+          "n_pairs": 10,
+          "mean_diff": 9.7,
+          "std_diff": 0.675,
+          "ci95_low": 9.217,
+          "ci95_high": 10.183,
+          "paired_t_stat": 45.4466,
+          "paired_t_p": 0.0,
+          "wilcoxon_stat": 0.0,
+          "wilcoxon_p": 0.001953,
+          "cohen_d": 14.371
+        }
+      },
+      "bw_200kb": {
+        "fifo_delivered_mean": 3.9,
+        "tap_full_delivered_mean": 20.4,
+        "fifo_ht_loss_mean": 98.251,
+        "tap_full_ht_loss_mean": 87.252,
+        "paired_delivered": {
+          "n_pairs": 10,
+          "mean_diff": 16.5,
+          "std_diff": 0.707,
+          "ci95_low": 15.994,
+          "ci95_high": 17.006,
+          "paired_t_stat": 73.7902,
+          "paired_t_p": 0.0,
+          "wilcoxon_stat": 0.0,
+          "wilcoxon_p": 0.001953,
+          "cohen_d": 23.335
+        }
+      },
+      "bw_300kb": {
+        "fifo_delivered_mean": 5.5,
+        "tap_full_delivered_mean": 25.8,
+        "fifo_ht_loss_mean": 97.312,
+        "tap_full_ht_loss_mean": 83.876,
+        "paired_delivered": {
+          "n_pairs": 10,
+          "mean_diff": 20.3,
+          "std_diff": 0.823,
+          "ci95_low": 19.711,
+          "ci95_high": 20.889,
+          "paired_t_stat": 77.9745,
+          "paired_t_p": 0.0,
+          "wilcoxon_stat": 0.0,
+          "wilcoxon_p": 0.001953,
+          "cohen_d": 24.658
+        }
+      }
+    },
+    "noise_heavy": {
+      "bw_100kb": {
+        "fifo_delivered_mean": 2.5,
+        "tap_full_delivered_mean": 11.3,
+        "fifo_ht_loss_mean": 98.332,
+        "tap_full_ht_loss_mean": 81.168,
+        "paired_delivered": {
+          "n_pairs": 10,
+          "mean_diff": 8.8,
+          "std_diff": 0.632,
+          "ci95_low": 8.348,
+          "ci95_high": 9.252,
+          "paired_t_stat": 44.0,
+          "paired_t_p": 0.0,
+          "wilcoxon_stat": 0.0,
+          "wilcoxon_p": 0.001953,
+          "cohen_d": 13.914
+        }
+      },
+      "bw_200kb": {
+        "fifo_delivered_mean": 3.9,
+        "tap_full_delivered_mean": 18.4,
+        "fifo_ht_loss_mean": 97.999,
+        "tap_full_ht_loss_mean": 69.499,
+        "paired_delivered": {
+          "n_pairs": 10,
+          "mean_diff": 14.5,
+          "std_diff": 0.707,
+          "ci95_low": 13.994,
+          "ci95_high": 15.006,
+          "paired_t_stat": 64.846,
+          "paired_t_p": 0.0,
+          "wilcoxon_stat": 0.0,
+          "wilcoxon_p": 0.001953,
+          "cohen_d": 20.506
+        }
+      },
+      "bw_300kb": {
+        "fifo_delivered_mean": 5.5,
+        "tap_full_delivered_mean": 23.4,
+        "fifo_ht_loss_mean": 96.666,
+        "tap_full_ht_loss_mean": 61.667,
+        "paired_delivered": {
+          "n_pairs": 10,
+          "mean_diff": 17.9,
+          "std_diff": 0.876,
+          "ci95_low": 17.274,
+          "ci95_high": 18.526,
+          "paired_t_stat": 64.6472,
+          "paired_t_p": 0.0,
+          "wilcoxon_stat": 0.0,
+          "wilcoxon_p": 0.001953,
+          "cohen_d": 20.443
+        }
+      }
+    }
+  }
+}
