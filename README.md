@@ -16,6 +16,7 @@ Mapped to Indian Army ADB Problem Statements:
   - SHA-256 event hash deduplication
 - **Live Monitoring Dashboard:** Streamlit HUD + FastAPI Swagger backend.
 - **Benchmark Evaluation:** FIFO Baseline vs TAP-DTN Proposed with Plotly comparison graphs.
+![Benchmark Comparison](docs/benchmark_comparison.png)
 
 ## Quick Start (Windows / Python 3.11)
 ```powershell
