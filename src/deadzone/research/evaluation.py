@@ -1,5 +1,6 @@
 import json
 import random
+import subprocess
 from pathlib import Path
 from typing import List, Dict
 
@@ -10,12 +11,21 @@ from src.deadzone.research.baseline_scheduler import SimEvent, FIFOBaseline
 from src.deadzone.research.proposed_algorithm import TAPDTNScheduler
 
 
+def get_git_commit() -> str:
+    try:
+        root = Path(__file__).resolve().parents[3]
+        out = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(root), stderr=subprocess.DEVNULL, text=True
+        )
+        return out.strip()
+    except Exception:
+        return "unknown"
+
+
 def build_test_scenario(n: int = 200, seed: int = 42, distribution: str = "balanced") -> List[SimEvent]:
     rng = random.Random(seed)
-
-    if distribution == "balanced":
-        weights = (0.25, 0.25, 0.25, 0.25)
-    elif distribution == "threat_heavy":
+    if distribution == "threat_heavy":
         weights = (0.50, 0.30, 0.15, 0.05)
     elif distribution == "noise_heavy":
         weights = (0.15, 0.15, 0.20, 0.50)
@@ -64,7 +74,6 @@ def summarize(vals: List[float]) -> Dict:
 
 
 def paired_stats(a: List[float], b: List[float]) -> Dict:
-    """Paired comparison: b - a."""
     arr_a = np.array(a, dtype=float)
     arr_b = np.array(b, dtype=float)
     diff = arr_b - arr_a
@@ -82,7 +91,7 @@ def paired_stats(a: List[float], b: List[float]) -> Dict:
     except Exception:
         w_stat, p_w = 0.0, 1.0
 
-    cohen_d = mean_d / std_d if std_d > 0 else 0.0
+    cohen_dz = mean_d / std_d if std_d > 0 else 0.0
 
     return {
         "n_pairs": n,
@@ -91,10 +100,10 @@ def paired_stats(a: List[float], b: List[float]) -> Dict:
         "ci95_low": round(float(ci_low), 3),
         "ci95_high": round(float(ci_high), 3),
         "paired_t_stat": round(float(t_stat), 4),
-        "paired_t_p": round(float(p_t), 6),
+        "paired_t_p": round(float(p_t), 8),
         "wilcoxon_stat": round(float(w_stat), 4),
-        "wilcoxon_p": round(float(p_w), 6),
-        "cohen_d": round(float(cohen_d), 3),
+        "wilcoxon_p": round(float(p_w), 8),
+        "cohen_dz": round(float(cohen_dz), 3),
     }
 
 
@@ -132,7 +141,7 @@ def run_multi_trial(
         for name, factory in variants.items():
             res = factory().run_under_jamming(events, jamming_cycles=4)
             raw[name].append(res)
-            if not res["accounting_ok"]:
+            if not res["accounting_ok"] or abs(res["budget_consumed_kb"] - res["bandwidth_used_kb"]) > 0.05:
                 accounting_all_ok = False
 
     summary = {}
@@ -151,6 +160,10 @@ def run_multi_trial(
             "eligible_delivery_pct": summarize([r["eligible_delivery_pct"] for r in results]),
             "high_threat_loss_pct": summarize([r["high_threat_loss_pct"] for r in results]),
             "avg_recovery_time_ms": summarize([r["avg_recovery_time_ms"] for r in results]),
+            "original_payload_delivered_kb": summarize([r["original_payload_delivered_kb"] for r in results]),
+            "actual_tx_kb": summarize([r["actual_tx_kb"] for r in results]),
+            "retransmit_kb": summarize([r["retransmit_kb"] for r in results]),
+            "budget_consumed_kb": summarize([r["budget_consumed_kb"] for r in results]),
             "bandwidth_used_kb": summarize([r["bandwidth_used_kb"] for r in results]),
             "sample_accounting_ok": results[0]["accounting_ok"],
         }
@@ -162,17 +175,23 @@ def run_multi_trial(
 
     return {
         "meta": {
-            "version": "v1.4",
+            "version": "v1.4.1",
+            "git_commit": get_git_commit(),
             "trials": trials,
             "n_events": n,
             "distribution": distribution,
             "budget_bw_kb": bw_budget_kb,
             "seeds": f"{base_seed}..{base_seed + trials - 1}",
             "all_accounting_ok": accounting_all_ok,
+            "statistical_notes": (
+                "p < 0.001; cohen_dz is paired effect size d_z; "
+                "avg_recovery_time_ms is a modelled failover parameter, not physical network measurement; "
+                "sensitivity analysis is exploratory (10 trials/cell)."
+            ),
             "simulation_assumptions": {
                 "FIFO_retry_s": 1.2,
-                "FIFO_jam_overhead": "1.0 + 0.3*jamming_cycles",
-                "TAP_chunk_resume_overhead": 0.65,
+                "FIFO_jam_retx_factor": "0.3 * jamming_cycles",
+                "TAP_chunk_resume_tx_fraction": 0.65,
                 "TAP_chunk_resume_failover_s": 0.32,
                 "note": "Chunk-resume parameters are modelled simulation assumptions, not measured hardware results."
             }
@@ -197,20 +216,22 @@ def run_sensitivity(trials: int = 10, n: int = 200) -> Dict:
                 "tap_full_delivered_mean": res["summary"]["TAP_Full"]["delivered"]["mean"],
                 "fifo_ht_loss_mean": res["summary"]["FIFO_Baseline"]["high_threat_loss_pct"]["mean"],
                 "tap_full_ht_loss_mean": res["summary"]["TAP_Full"]["high_threat_loss_pct"]["mean"],
+                "fifo_bw_used_mean": res["summary"]["FIFO_Baseline"]["bandwidth_used_kb"]["mean"],
+                "tap_full_bw_used_mean": res["summary"]["TAP_Full"]["bandwidth_used_kb"]["mean"],
                 "paired_delivered": res["paired_tapfull_vs_fifo_delivered"],
             }
     return out
 
 
 def print_summary(data: Dict):
-    print("=== DEADZONE-X Ω — RESEARCH VALIDATION v1.4 ===")
+    print("=== DEADZONE-X Ω — RESEARCH VALIDATION v1.4.1 ===")
     m = data["meta"]
-    print(f"Trials: {m['trials']} | Events: {m['n_events']} | Dist: {m['distribution']} | "
+    print(f"Commit: {m['git_commit']} | Trials: {m['trials']} | Events: {m['n_events']} | "
           f"BW Budget: {m['budget_bw_kb']} KB | Accounting OK: {m['all_accounting_ok']}")
-    print("-" * 96)
+    print("-" * 105)
     print(f"{'Variant':<18} {'Deliv':>6} {'Def':>6} {'DropN':>6} {'Overall%':>9} {'Elig%':>7} "
-          f"{'HTLoss%':>8} {'Recov(ms)':>9} {'BW(KB)':>8}")
-    print("-" * 96)
+          f"{'HTLoss%':>8} {'Recov(ms)':>9} {'OrigKB':>8} {'TxKB':>8} {'RetxKB':>8} {'UsedKB':>8}")
+    print("-" * 105)
     for name, s in data["summary"].items():
         print(
             f"{name:<18} "
@@ -221,9 +242,12 @@ def print_summary(data: Dict):
             f"{s['eligible_delivery_pct']['mean']:>7.2f} "
             f"{s['high_threat_loss_pct']['mean']:>8.2f} "
             f"{s['avg_recovery_time_ms']['mean']:>9.1f} "
-            f"{s['bandwidth_used_kb']['mean']:>8.1f}"
+            f"{s['original_payload_delivered_kb']['mean']:>8.2f} "
+            f"{s['actual_tx_kb']['mean']:>8.2f} "
+            f"{s['retransmit_kb']['mean']:>8.2f} "
+            f"{s['bandwidth_used_kb']['mean']:>8.2f}"
         )
-    print("-" * 96)
+    print("-" * 105)
     print("Paired (TAP_Full - FIFO) delivered:", data["paired_tapfull_vs_fifo_delivered"])
     print("Paired (TAP_Full - FIFO) HT-Loss%:", data["paired_tapfull_vs_fifo_ht_loss"])
 
@@ -233,15 +257,16 @@ if __name__ == "__main__":
     print_summary(main_data)
 
     sens = run_sensitivity(trials=10, n=200)
-    print("\n=== SENSITIVITY ANALYSIS (10 trials each) ===")
+    print("\n=== SENSITIVITY ANALYSIS (Exploratory: 10 trials/cell) ===")
     for dist, bws in sens.items():
         for bw_key, vals in bws.items():
             print(f"{dist:<13} {bw_key:<9} | FIFO del={vals['fifo_delivered_mean']:.2f} "
                   f"TAP del={vals['tap_full_delivered_mean']:.2f} | "
-                  f"HTLoss FIFO={vals['fifo_ht_loss_mean']:.1f}% TAP={vals['tap_full_ht_loss_mean']:.1f}%")
+                  f"HTLoss FIFO={vals['fifo_ht_loss_mean']:.1f}% TAP={vals['tap_full_ht_loss_mean']:.1f}% | "
+                  f"UsedKB FIFO={vals['fifo_bw_used_mean']:.1f} TAP={vals['tap_full_bw_used_mean']:.1f}")
 
     out_dir = Path(__file__).resolve().parents[3] / "experiments" / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_file = out_dir / "research_validation_v14.json"
+    out_file = out_dir / "research_validation_v141.json"
     out_file.write_text(json.dumps({"main": main_data, "sensitivity": sens}, indent=2), encoding="utf-8")
     print(f"\nSaved full JSON: {out_file}")

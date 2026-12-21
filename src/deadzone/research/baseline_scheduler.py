@@ -14,12 +14,11 @@ class SimEvent:
 class FIFOBaseline:
     """
     FIFO baseline under a common time/bandwidth budget.
-    Cost model under EW jamming (modelled simulation assumptions):
-      - No priority ordering
-      - No noise suppression
-      - No chunk-resume: blind retransmit adds 1.2s and 1.3x byte overhead per event
-    Accounting invariant:
-      delivered + deferred_budget == total_events
+    Modelled EW-jamming assumptions:
+      - No priority sorting, no noise suppression, no chunk-resume.
+      - Blind retry adds 1.2 s and 0.3 * jamming_cycles retransmit overhead.
+    Bandwidth accounting is explicit and consistent:
+      budget_consumed_kb == actual_tx_kb + retransmit_kb == bandwidth_used_kb
     """
 
     def __init__(self, time_budget_s: float = 20.0, bw_kb_s: float = 15.0):
@@ -32,22 +31,26 @@ class FIFOBaseline:
 
         delivered = []
         deferred_budget = []
-        total_tx_kb = 0.0
-        total_retx_kb = 0.0
+        original_payload_delivered_kb = 0.0
+        actual_tx_kb = 0.0
+        retransmit_kb = 0.0
+        budget_consumed_kb = 0.0
         recovery_sum = 0.0
 
         for ev in events:
             retry_s = 1.2 if jamming_cycles > 0 else 0.2
-            overhead = (1.0 + 0.3 * jamming_cycles) if jamming_cycles > 0 else 1.0
-            cost_bw = ev.size_kb * overhead
+            retx_factor = (0.3 * jamming_cycles) if jamming_cycles > 0 else 0.0
+            cost_bw = ev.size_kb * (1.0 + retx_factor)
             cost_time = (cost_bw / self.bw_kb_s) + retry_s
 
             if time_left >= cost_time and bw_left >= cost_bw:
                 delivered.append(ev)
                 time_left -= cost_time
                 bw_left -= cost_bw
-                total_tx_kb += ev.size_kb
-                total_retx_kb += max(0.0, cost_bw - ev.size_kb)
+                original_payload_delivered_kb += ev.size_kb
+                actual_tx_kb += ev.size_kb
+                retransmit_kb += ev.size_kb * retx_factor
+                budget_consumed_kb += cost_bw
                 recovery_sum += retry_s * 1000.0
             else:
                 deferred_budget.append(ev)
@@ -77,7 +80,9 @@ class FIFOBaseline:
             "high_threat_lost": high_lost,
             "high_threat_loss_pct": round(high_lost / max(1, len(high_total)) * 100.0, 2),
             "avg_recovery_time_ms": round(recovery_sum / max(1, len(delivered)), 2),
-            "payload_tx_kb": round(total_tx_kb, 2),
-            "retransmit_kb": round(total_retx_kb, 2),
-            "bandwidth_used_kb": round(total_tx_kb + total_retx_kb, 2),
+            "original_payload_delivered_kb": round(original_payload_delivered_kb, 2),
+            "actual_tx_kb": round(actual_tx_kb, 2),
+            "retransmit_kb": round(retransmit_kb, 2),
+            "budget_consumed_kb": round(budget_consumed_kb, 2),
+            "bandwidth_used_kb": round(actual_tx_kb + retransmit_kb, 2),
         }

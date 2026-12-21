@@ -6,13 +6,14 @@ class TAPDTNScheduler:
     """
     Threat-Aware Prioritized Delay-Tolerant Networking (TAP-DTN).
 
-    NOTE: Chunk-resume parameters (0.65 bandwidth factor, 0.32s failover)
-    are MODELLED SIMULATION ASSUMPTIONS, not measured hardware results.
+    MODELLED SIMULATION ASSUMPTIONS (not hardware-measured):
+      - Chunk-resume/compression transmits 0.65x of original payload bytes and
+        assumes 0.32 s failover latency during EW jamming.
+      - Without chunk-resume during jamming, blind retry uses 1.0 + 0.3*jamming
+        overhead and 1.2 s failover.
 
-    Flags for ablation:
-      - enable_tps: sort by Threat Priority Score
-      - enable_noise_suppression: drop priority <= threshold during jamming
-      - enable_chunk_resume: apply modelled 0.65x overhead & 0.32s failover
+    Bandwidth accounting invariant:
+      budget_consumed_kb == actual_tx_kb + retransmit_kb == bandwidth_used_kb
     """
 
     def __init__(
@@ -45,8 +46,11 @@ class TAPDTNScheduler:
         deferred_budget = []
         seen_ids = set()
         duplicate_blocked = 0
-        total_tx_kb = 0.0
-        total_retx_kb = 0.0
+
+        original_payload_delivered_kb = 0.0
+        actual_tx_kb = 0.0
+        retransmit_kb = 0.0
+        budget_consumed_kb = 0.0
         recovery_sum = 0.0
 
         scored = sorted(events, key=self.compute_tps, reverse=True) if self.enable_tps else list(events)
@@ -62,26 +66,32 @@ class TAPDTNScheduler:
                 continue
 
             if self.enable_chunk_resume and jamming_cycles > 0:
-                # Modelled chunk-resume assumption (not hardware-measured)
-                overhead = 0.65
+                # Modelled chunk-resume/compression assumption: 65% of original bytes transmitted
+                tx_fraction = 0.65
+                retx_factor = 0.0
                 failover_s = 0.32
             elif jamming_cycles > 0:
-                overhead = 1.0 + 0.3 * jamming_cycles
+                tx_fraction = 1.0
+                retx_factor = 0.3 * jamming_cycles
                 failover_s = 1.2
             else:
-                overhead = 1.0
+                tx_fraction = 1.0
+                retx_factor = 0.0
                 failover_s = 0.05
 
-            cost_bw = ev.size_kb * overhead
+            actual_ev_tx = ev.size_kb * tx_fraction
+            ev_retx = ev.size_kb * retx_factor
+            cost_bw = actual_ev_tx + ev_retx
             cost_time = (cost_bw / self.bw_kb_s) + failover_s
 
             if time_left >= cost_time and bw_left >= cost_bw:
                 delivered.append(ev)
                 time_left -= cost_time
                 bw_left -= cost_bw
-                total_tx_kb += ev.size_kb
-                if overhead > 1.0:
-                    total_retx_kb += (overhead - 1.0) * ev.size_kb
+                original_payload_delivered_kb += ev.size_kb
+                actual_tx_kb += actual_ev_tx
+                retransmit_kb += ev_retx
+                budget_consumed_kb += cost_bw
                 recovery_sum += failover_s * 1000.0
             else:
                 deferred_budget.append(ev)
@@ -111,7 +121,9 @@ class TAPDTNScheduler:
             "high_threat_lost": high_lost,
             "high_threat_loss_pct": round(high_lost / max(1, len(high_total)) * 100.0, 2),
             "avg_recovery_time_ms": round(recovery_sum / max(1, len(delivered)), 2),
-            "payload_tx_kb": round(total_tx_kb, 2),
-            "retransmit_kb": round(total_retx_kb, 2),
-            "bandwidth_used_kb": round(total_tx_kb + total_retx_kb, 2),
+            "original_payload_delivered_kb": round(original_payload_delivered_kb, 2),
+            "actual_tx_kb": round(actual_tx_kb, 2),
+            "retransmit_kb": round(retransmit_kb, 2),
+            "budget_consumed_kb": round(budget_consumed_kb, 2),
+            "bandwidth_used_kb": round(actual_tx_kb + retransmit_kb, 2),
         }
