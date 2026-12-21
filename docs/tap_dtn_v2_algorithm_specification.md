@@ -1,6 +1,6 @@
-# DEADZONE-X Ω — TAP-DTN v2 Algorithm Specification (Phase 2, v1.2)
+# DEADZONE-X Ω — TAP-DTN v2 Algorithm Specification (Phase 2, v1.3)
 
-**Document Version:** 1.2 (Final Phase 2 Clarifications)  
+**Document Version:** 1.3 (Final Documentation Gate Clarifications)  
 **Frozen Baseline Reference:** v1.4.1 (Code commit `657f196`, Results commit `b010f80`) — DO NOT MODIFY OR REGENERATE BASELINE JSON  
 **Status:** Design Specification — Pending Final Review Before Phase 3 Implementation  
 **Design Rule:** v2 is implemented separately; v1.4.1 results and comparison configuration remain frozen.
@@ -20,8 +20,8 @@ Let \(E = \{e_1, \dots, e_N\}\). Each event \(e_i\) has:
 - `checksum` (full SHA-256)
 
 ### Link State \(L \in \{\text{PRIMARY}, \text{SECONDARY}, \text{NO\_LINK}\}\)
-- `PRIMARY`: \(R = R_{max}\), \(c_{fail}=0\)
-- `SECONDARY`: \(R = R_{sec}\) (e.g. \(0.7R_{max}\)), modelled \(c_{fail}=0.32\,\text{s}\)
+- `PRIMARY`: \(R = R_{max}\), failover cost \(c_{fail}=0\)
+- `SECONDARY`: \(R = R_{sec}\) (e.g. \(0.7 R_{max}\)), modelled \(c_{fail}=0.32\,\text{s}\)
 - `NO_LINK`: no transmission; all eligible events become `DEFERRED_NO_LINK`
 
 Link state affects batch rate, failover time, and feasibility—**not** the additive ranking score.
@@ -44,16 +44,17 @@ Subject to:
 x_i = 0 \quad \text{if integrity invalid, duplicate conflict, or } r_i \le 0
 \]
 
-### Objective ↔ Heuristic Score Mapping (Clarification)
-The constrained selection is a 0–1 knapsack-type problem (NP-hard in general). TAP-DTN v2 uses a greedy heuristic score:
+### Objective ↔ Heuristic Score Relationship (Corrected)
+The constrained subset selection is a 0–1 knapsack-type problem (NP-hard in general). TAP-DTN v2 uses a greedy skip-and-continue heuristic score:
 \[
 \text{Score}_{v2}(e_i) = w_p P_i^{norm} + w_d D_i + w_a A_i + w_f F_i - w_s S_i
 \]
-Relationship to the formal objective:
-1. **Core utility term:** \(w_p P_i^{norm} + w_a A_i\) is a monotone linear approximation of \(U(e_i)=P_i \cdot A_i\) (priority × age recency).
-2. **Deadline term \(w_d D_i\):** Lagrangian-style bonus for events approaching expiry, penalizing missed-deadline risk that \(U(e_i)\) alone does not capture.
-3. **Fairness term \(w_f F_i\):** Lagrangian-style anti-starvation bonus proportional to deferral count \(k_i\), preventing starvation without changing utility definitions.
-4. **Size penalty \(-w_s S_i\):** Approximates opportunity cost (cost per unit bandwidth); larger payloads consume more budget, lowering utility-per-byte.
+
+Relationship to the formal utility \(U(e_i)=P_i A_i\):
+1. **Ranking surrogate, not exact linear approximation:** The additive terms \(w_p P_i^{norm} + w_a A_i\) are a **monotonic ranking surrogate** for the product \(P_i A_i\). The additive score does not mathematically reproduce the product; it preserves monotonic ordering in priority and recency while allowing other policy terms.
+2. **Deadline term \(w_d D_i\):** Policy bonus for events approaching expiry, reducing missed-deadline risk not captured by \(U(e_i)\) alone.
+3. **Fairness term \(w_f F_i\):** Anti-starvation bonus proportional to deferral count \(k_i\).
+4. **Size penalty \(-w_s S_i\):** Opportunity-cost proxy; larger payloads consume more bandwidth budget, lowering utility-per-byte.
 5. **Heuristic status:** Greedy skip-and-continue with these weights is explicitly a **heuristic proxy**, not a globally optimal solver. Weights are tuned only on validation seeds and frozen before test evaluation.
 
 ---
@@ -99,20 +100,30 @@ Timeout/lost ACK: `SENT → RETRY_PENDING → PENDING` (retry if budget permits)
 Crash on `CLAIMED/SENT`: `recover_stale_claims() → PENDING`  
 `ACKNOWLEDGED` is never retransmitted.
 
-### Receiver-Side Idempotency & Crash Duplicate Prevention (Clarification)
-1. **Receiver durable store:** keyed by `(event_id PRIMARY KEY, checksum)`. First accepted event is persisted and processed once.
-2. **Idempotent ACK:** If the sender retries an event whose `event_id` already exists at the receiver with an identical `checksum`, the receiver does **not** re-process it; it returns an idempotent `ACK(existing)` so the sender can transition to `ACKNOWLEDGED`.
-3. **Integrity conflict:** If `event_id` exists with a different `checksum`, the receiver rejects with `INTEGRITY_CONFLICT` and does not overwrite.
-4. **Crash after receive, before ACK:** On restart, `recover_stale_claims()` returns `SENT` events to `PENDING`; retry reaches the receiver, which sees the existing row and replies `ACK(existing)` without duplicate side effects.
-5. **Crash after ACK, before sender update:** Sender retries; receiver again replies `ACK(existing)`; sender marks `ACKNOWLEDGED`. No duplicate delivery.
-6. **Prevention guarantee:** Receiver-side idempotency plus sender-side SHA-256 dedup guarantees **at-most-once processing** and **at-least-once retry delivery confirmation** within the model assumptions.
+### Receiver-Side Idempotency & Atomicity Condition (Tightened)
+Receiver durable store is keyed by `(event_id PRIMARY KEY, checksum)`.
+
+**Required atomicity:** The receiver MUST perform the following in one ACID transaction (or an equivalent transactional inbox/outbox pattern):
+1. Insert or check the `event_id` row in the durable inbox table with its `checksum` and processing state.
+2. Record/queue the event’s side effect or outbox record.
+3. Commit the transaction.
+Only after commit may the receiver send `ACK_NEW` or `ACK_EXISTING`.
+
+**Crash and retry semantics under this condition:**
+- **Crash before commit:** no durable row, no side-effect record, no ACK. Retry arrives later and is processed normally.
+- **Crash after commit but before ACK:** retry arrives; receiver sees the existing `event_id` with the same checksum and returns idempotent `ACK_EXISTING` without re-executing the side effect.
+- **Duplicate retry after ACK:** receiver returns `ACK_EXISTING`; no duplicate processing.
+- **Same `event_id`, different checksum:** receiver rejects with `INTEGRITY_CONFLICT` and does not overwrite.
+- **External non-transactional side effects:** use an outbox table written in the same transaction as the inbox record; workers process outbox items with idempotency keys. In this case the guarantee is **at-least-once delivery with idempotent processing**, not unconditional at-most-once.
+
+**Guarantee scope:** Under the stated transactional assumption, receiver-side idempotency plus sender-side SHA-256 deduplication prevents duplicate *processing* across lost-ACK and crash/retry scenarios. If side effects cannot be made atomic or idempotent, duplicate side effects remain possible and the claim must be limited accordingly.
 
 ---
 
 ## D5: Pseudocode (Skip-and-Continue Heuristic)
 
 ```text
-Algorithm: TAP-DTN v2 Scheduling & Reliable Delivery (v1.2)
+Algorithm: TAP-DTN v2 Scheduling & Reliable Delivery (v1.3)
 Input:
   E: queued events (id, P, age, size, r_i, k_i, checksum)
   T_max, B_max, link L in {PRIMARY, SECONDARY, NO_LINK}
