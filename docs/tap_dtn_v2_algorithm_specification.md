@@ -1,6 +1,6 @@
-# DEADZONE-X Ω — TAP-DTN v2 Algorithm Specification (Phase 2, v1.1)
+# DEADZONE-X Ω — TAP-DTN v2 Algorithm Specification (Phase 2, v1.2)
 
-**Document Version:** 1.1 (Revised after Phase 2 Mathematical Review)  
+**Document Version:** 1.2 (Final Phase 2 Clarifications)  
 **Frozen Baseline Reference:** v1.4.1 (Code commit `657f196`, Results commit `b010f80`) — DO NOT MODIFY OR REGENERATE BASELINE JSON  
 **Status:** Design Specification — Pending Final Review Before Phase 3 Implementation  
 **Design Rule:** v2 is implemented separately; v1.4.1 results and comparison configuration remain frozen.
@@ -15,26 +15,24 @@ Let \(E = \{e_1, \dots, e_N\}\). Each event \(e_i\) has:
 - `priority` \(P_i \in \{1, 5, 7, 10\}\)
 - `age_min` \(a_i \ge 0\)
 - `size_kb` \(s_i > 0\)
-- `time_to_live_s` (deadline) \(d_i > 0\); remaining lifetime \(r_i = d_i - \text{elapsed}_i\)
+- `time_to_live_s` \(d_i > 0\); remaining lifetime \(r_i = d_i - \text{elapsed}_i\)
 - `deferral_count` \(k_i \ge 0\)
 - `checksum` (full SHA-256)
 
 ### Link State \(L \in \{\text{PRIMARY}, \text{SECONDARY}, \text{NO\_LINK}\}\)
-- `PRIMARY`: \(R = R_{max}\), retry/failover cost \(c_{fail} = 0\)
-- `SECONDARY`: \(R = R_{sec}\) (e.g. \(0.7 R_{max}\)), failover \(c_{fail} = 0.32\,\text{s}\) (modelled)
-- `NO_LINK`: no transmission permitted; all eligible events become `DEFERRED_NO_LINK`
+- `PRIMARY`: \(R = R_{max}\), \(c_{fail}=0\)
+- `SECONDARY`: \(R = R_{sec}\) (e.g. \(0.7R_{max}\)), modelled \(c_{fail}=0.32\,\text{s}\)
+- `NO_LINK`: no transmission; all eligible events become `DEFERRED_NO_LINK`
 
-**Important:** Link state is a batch-level transmission condition affecting cost/rate and feasibility—it is **not** an additive constant in the per-event ranking score.
+Link state affects batch rate, failover time, and feasibility—**not** the additive ranking score.
 
-### Formal Constrained Objective
-Maximize total delivered critical utility over selected events \(D \subseteq E\):
+### Formal Constrained Utility Objective
 \[
-\max_{x_i \in \{0,1\}} \sum_{i=1}^{N} x_i U(e_i),
-\quad
+\max_{x_i \in \{0,1\}} \sum_{i=1}^{N} x_i U(e_i), \qquad
 U(e_i) =
 \begin{cases}
-P_i \cdot \dfrac{1}{1 + 0.05 a_i}, & r_i > 0 \text{ (valid deadline)} \\
-0, & r_i \le 0 \text{ (expired / excluded)}
+P_i \cdot \dfrac{1}{1 + 0.05 a_i}, & r_i > 0 \\
+0, & r_i \le 0 \ (\text{EXPIRED})
 \end{cases}
 \]
 Subject to:
@@ -43,100 +41,86 @@ Subject to:
 \sum_{i=1}^{N} x_i \operatorname{cost}_{t}(e_i, L) \le T_{max}
 \]
 \[
-x_i = 0 \text{ if integrity invalid, duplicate conflict, or } r_i \le 0
+x_i = 0 \quad \text{if integrity invalid, duplicate conflict, or } r_i \le 0
 \]
-where \(\operatorname{cost}_{bw}(e_i, L) = s_i \cdot f_{tx}(L)\), \(\operatorname{cost}_{t}(e_i, L) = \frac{\operatorname{cost}_{bw}(e_i,L)}{R(L)} + c_{fail}(L)\).
 
-### Relationship Between Objective and Heuristic Score
-The constrained subset selection is a variant of a 0–1 knapsack problem (NP-hard in general). TAP-DTN v2 uses a **greedy skip-and-continue heuristic** that ranks valid events by a weighted priority/cost score. The score is explicitly a **heuristic proxy**, not a proof of global optimality.
+### Objective ↔ Heuristic Score Mapping (Clarification)
+The constrained selection is a 0–1 knapsack-type problem (NP-hard in general). TAP-DTN v2 uses a greedy heuristic score:
+\[
+\text{Score}_{v2}(e_i) = w_p P_i^{norm} + w_d D_i + w_a A_i + w_f F_i - w_s S_i
+\]
+Relationship to the formal objective:
+1. **Core utility term:** \(w_p P_i^{norm} + w_a A_i\) is a monotone linear approximation of \(U(e_i)=P_i \cdot A_i\) (priority × age recency).
+2. **Deadline term \(w_d D_i\):** Lagrangian-style bonus for events approaching expiry, penalizing missed-deadline risk that \(U(e_i)\) alone does not capture.
+3. **Fairness term \(w_f F_i\):** Lagrangian-style anti-starvation bonus proportional to deferral count \(k_i\), preventing starvation without changing utility definitions.
+4. **Size penalty \(-w_s S_i\):** Approximates opportunity cost (cost per unit bandwidth); larger payloads consume more budget, lowering utility-per-byte.
+5. **Heuristic status:** Greedy skip-and-continue with these weights is explicitly a **heuristic proxy**, not a globally optimal solver. Weights are tuned only on validation seeds and frozen before test evaluation.
 
 ---
 
 ## D3: Corrected Priority, Deadline, Age, Size & Fairness Formulations
 
-### 1. Deadline Classification (Boundary Fix)
-- If \(r_i \le 0\): event is classified `EXPIRED` and **excluded from scheduling**; utility \(U(e_i)=0\); `D_i` is not used.
-- If \(r_i > 0\):
-\[
-D_i = \operatorname{clip}\left(1 - \frac{r_i}{d_{max}}, 0, 1\right) \in [0, 1)
-\]
-(with \(d_{max} = 300\,\text{s}\) default). Expired events can never receive high urgency.
-
-### 2. Age Recency
-\[
-A_i = \frac{1}{1 + 0.05 a_i}
-\]
-
-### 3. Size Normalization
-\[
-S_i = \frac{s_i}{10.0}
-\]
-
-### 4. Fairness / Anti-Starvation Bonus
-\[
-F_i = \min\left(1.0, \frac{k_i}{K_{max}}\right), \quad K_{max} = 5
-\]
-When an event is deferred due to budget, \(k_i \leftarrow k_i + 1\).
-
-### 5. Link State Handling (Non-Constant)
-Link state \(L\) is **excluded from the additive score**. It only affects:
-- Available budget/rate for the batch,
-- Whether events are deferred (`NO_LINK`),
-- Transmission cost \(f_{tx}(L)\) and failover time \(c_{fail}(L)\).
-Thus link state changes feasibility and resource allocation, not ranking identity.
-
-### 6. Frozen v1.4.1 Score (Reference Mode)
-\[
-\text{TPS}_{v1}(e_i) = \frac{P_i \cdot 10 \cdot A_i}{\max(1, s_i/10)}
-\]
-
-### 7. Candidate TAP-DTN v2 Score (Heuristic)
-For valid events (\(r_i > 0\)):
-\[
-\text{Score}_{v2}(e_i) = w_p P_i^{norm} + w_d D_i + w_a A_i + w_f F_i - w_s S_i
-\]
-- \(P_i^{norm}\): normalized priority (e.g. 10→1.0, 7→0.7, 5→0.5, 1→0.1).
-- Proposed initial weights (tuned only on validation seeds, then frozen):
-  \(w_p=10.0,\; w_d=3.0,\; w_a=2.0,\; w_f=2.5,\; w_s=0.8\).
-- Tie-break: higher priority, smaller \(s_i\), older `created_at`, lexicographic `event_id`.
+1. **Deadline classification:** \(r_i \le 0 \Rightarrow\) `EXPIRED` (excluded; \(U=0\)). For \(r_i > 0\):
+   \[
+   D_i = \operatorname{clip}\!\left(1-\frac{r_i}{d_{max}}, 0, 1\right)\in[0,1)
+   \]
+2. **Age recency:** \(A_i = 1/(1+0.05 a_i)\)
+3. **Size normalization:** \(S_i = s_i/10.0\)
+4. **Fairness:** \(F_i = \min(1, k_i/K_{max})\), \(K_{max}=5\); increment \(k_i\) on budget deferral.
+5. **Link state:** excluded from score; affects cost/rate and `NO_LINK` deferral only.
+6. **Frozen v1.4.1 reference score:**
+   \[
+   \text{TPS}_{v1}(e_i)=\frac{P_i\cdot 10\cdot A_i}{\max(1, s_i/10)}
+   \]
+7. **Candidate v2 heuristic score:**
+   \[
+   \text{Score}_{v2}(e_i)=w_p P_i^{norm}+w_d D_i+w_a A_i+w_f F_i-w_s S_i
+   \]
+   Initial weights (validation-tuned then frozen): \(w_p=10,\;w_d=3,\;w_a=2,\;w_f=2.5,\;w_s=0.8\). Tie-break: priority desc, size asc, created_at asc, event_id lexicographic.
 
 ---
 
-## D4: Link-State Integration & Reliable Delivery Contract
+## D4: Link-State Integration, Delivery Contract & Receiver Idempotency
 
 ### Six-Stage Pipeline
-1. **Input validation:** ID, timestamps, metadata, full SHA-256 verification → invalid becomes `REJECTED_INTEGRITY`.
-2. **Deadline classification:** \(r_i \le 0\) → `EXPIRED`; valid events proceed.
-3. **TAP-DTN scoring:** compute \(\text{Score}_{v2}\) (or `TPS_v1` in reference mode).
-4. **Feasibility & resource allocation:** skip-and-continue greedy under \(T_{max}, B_{max}\) using active link \(L\); `NO_LINK` defers all valid events as `DEFERRED_NO_LINK`.
-5. **Reliable delivery:** atomic claim (`PENDING -> CLAIMED`), immediate transmission-attempt resource accounting (`CLAIMED -> SENT`), receiver ACK confirmation (`SENT -> ACKNOWLEDGED`).
-6. **Final accounting & metrics:** every event gets exactly one terminal category; non-acknowledged sent events become `RETRY_PENDING` (not refunded).
+1. Input validation & integrity verification
+2. Deadline classification (`EXPIRED` excluded)
+3. TAP-DTN scoring
+4. Feasibility & resource allocation (link-dependent costs; `NO_LINK` defers all)
+5. Reliable delivery (atomic claim, transmission-time resource accounting, ACK)
+6. Final mutually exclusive accounting & metrics
 
-### Transmission-Time Resource Accounting (Critical Fix)
-- Budget \((\text{time}, \text{bytes})\) is deducted **at transmission attempt** (`SENT`), regardless of whether ACK arrives.
-- Lost ACK does **not** restore bandwidth or time. Those resources are recorded in `actual_tx_kb` / `retransmit_kb` / `budget_consumed_kb`.
-- A retry of a `RETRY_PENDING` event consumes additional budget only if remaining budget allows.
+### Transmission-Time Resource Accounting
+Budget is deducted at transmission attempt (`SENT`), regardless of ACK outcome. Lost ACK does **not** refund time or bandwidth.
 
 ### State Machine
-`PENDING` → `CLAIMED` → `SENT` → `ACKNOWLEDGED`  
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↘ `RETRY_PENDING` (timeout / lost ACK) → `PENDING` (eligible for retry)  
-`CLAIMED`/`SENT` on crash → recovered to `PENDING` via `recover_stale_claims()`  
+`PENDING → CLAIMED → SENT → ACKNOWLEDGED`  
+Timeout/lost ACK: `SENT → RETRY_PENDING → PENDING` (retry if budget permits)  
+Crash on `CLAIMED/SENT`: `recover_stale_claims() → PENDING`  
 `ACKNOWLEDGED` is never retransmitted.
+
+### Receiver-Side Idempotency & Crash Duplicate Prevention (Clarification)
+1. **Receiver durable store:** keyed by `(event_id PRIMARY KEY, checksum)`. First accepted event is persisted and processed once.
+2. **Idempotent ACK:** If the sender retries an event whose `event_id` already exists at the receiver with an identical `checksum`, the receiver does **not** re-process it; it returns an idempotent `ACK(existing)` so the sender can transition to `ACKNOWLEDGED`.
+3. **Integrity conflict:** If `event_id` exists with a different `checksum`, the receiver rejects with `INTEGRITY_CONFLICT` and does not overwrite.
+4. **Crash after receive, before ACK:** On restart, `recover_stale_claims()` returns `SENT` events to `PENDING`; retry reaches the receiver, which sees the existing row and replies `ACK(existing)` without duplicate side effects.
+5. **Crash after ACK, before sender update:** Sender retries; receiver again replies `ACK(existing)`; sender marks `ACKNOWLEDGED`. No duplicate delivery.
+6. **Prevention guarantee:** Receiver-side idempotency plus sender-side SHA-256 dedup guarantees **at-most-once processing** and **at-least-once retry delivery confirmation** within the model assumptions.
 
 ---
 
-## D5: Corrected Pseudocode (Skip-and-Continue Heuristic)
+## D5: Pseudocode (Skip-and-Continue Heuristic)
 
 ```text
-Algorithm: TAP-DTN v2 Scheduling & Reliable Delivery (v1.1)
+Algorithm: TAP-DTN v2 Scheduling & Reliable Delivery (v1.2)
 Input:
-  E: queued events (id, P, age, size, remaining_lifetime r_i, deferral_count k_i, checksum)
-  T_max, B_max, active link L in {PRIMARY, SECONDARY, NO_LINK}
-  Mode M in {v1_tps, v2_combined}; weights W = (w_p, w_d, w_a, w_f, w_s)
+  E: queued events (id, P, age, size, r_i, k_i, checksum)
+  T_max, B_max, link L in {PRIMARY, SECONDARY, NO_LINK}
+  Mode M in {v1_tps, v2_combined}; weights W
 Output:
-  Report + mutually exclusive final accounting
+  DeliveryReport + mutually exclusive final accounting
 
-Stage 1 — Input Validation & Integrity:
+Stage 1 — Validation & Integrity:
   For each e_i in E:
     if not verify_sha256(e_i): outcome[i] = REJECTED_INTEGRITY; continue
     if duplicate_conflict(e_i): outcome[i] = DUPLICATE_BLOCKED; continue
@@ -162,30 +146,32 @@ Stage 3 — Scoring:
        score_i = w_p*P_norm(P_i) + w_d*D_i + w_a*A_i + w_f*F_i - w_s*S_i
   Sort eligible by score_i desc (tie-break: P desc, size asc, age desc, id asc)
 
-Stage 4 & 5 — Skip-and-Continue Greedy Feasibility + Reliable Delivery:
+Stage 4 & 5 — Skip-and-Continue Feasibility + Reliable Delivery:
   time_left = T_max; bw_left = B_max
-  For e_i in sorted eligible:   // skip-and-continue: do NOT stop at first non-fit
+  For e_i in sorted eligible:
     if noise_suppression and jamming and P_i <= threshold:
        outcome[i] = DROPPED_NOISE; continue
-    (cost_bw, failover_s) = link_cost(e_i, L, jamming)   // modelled assumptions
+    (cost_bw, failover_s) = link_cost(e_i, L, jamming)
     cost_t = cost_bw / R(L) + failover_s
     if cost_bw <= bw_left and cost_t <= time_left:
-       atomic_claim(e_i)                    // PENDING -> CLAIMED
-       time_left -= cost_t                  // DEDUCT AT TRANSMISSION ATTEMPT
+       atomic_claim(e_i)              // PENDING -> CLAIMED
+       time_left -= cost_t            // DEDUCT AT TRANSMISSION ATTEMPT
        bw_left   -= cost_bw
        record_budget(cost_bw, actual_tx, retx)
-       transmit(e_i, L)                     // CLAIMED -> SENT
-       if receiver_ack(e_i):
+       transmit(e_i, L)               // CLAIMED -> SENT
+       ack = receiver_handle_idempotent(e_i)
+       if ack == ACK_NEW or ACK_EXISTING:
           outcome[i] = ACKNOWLEDGED
+       elif ack == INTEGRITY_CONFLICT:
+          outcome[i] = REJECTED_INTEGRITY
        else:
-          outcome[i] = RETRY_PENDING        // resources already spent; no refund
+          outcome[i] = RETRY_PENDING  // resources already spent; no refund
     else:
        defer_event(e_i); k_i += 1
        outcome[i] = DEFERRED_BUDGET
 
-Stage 6 — Final Accounting & Invariant:
+Stage 6 — Final Mutually Exclusive Accounting:
   Categories = {ACKNOWLEDGED, DROPPED_NOISE, DEFERRED_BUDGET,
                 DEFERRED_NO_LINK, DUPLICATE_BLOCKED, REJECTED_INTEGRITY,
                 EXPIRED, RETRY_PENDING}
-  Every event in E must appear in EXACTLY ONE category:
-    sum(counts) == N
+  Require: sum(counts) == N and no event in two categories.
